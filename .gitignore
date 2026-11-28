@@ -1,0 +1,8 @@
+.build/
+.cache/
+.tmp/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+Scripts/local.env
