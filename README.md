@@ -58,7 +58,7 @@ bash Scripts/install.sh
 | Cardino/Views | 实时、历史、详情、设置、图表、主题 |
 | Cardino/Models | 采样、会话、心率区间与统计 |
 | Tests | 解析器单元测试（直接用 swiftc 跑，无需 XCTest 目标） |
-| Docs | 完整设计方案（协议、架构、后台策略、界面规范、测试计划）与设计稿 |
+| Docs | [设计方案](Docs/设计方案.md)、[项目总结报告](Docs/项目总结报告.md)、iPhone 16e 设计稿 |
 
 ## 解析器测试
 

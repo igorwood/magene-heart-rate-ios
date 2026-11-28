@@ -11,22 +11,29 @@ struct HistoryView: View {
         let calendar = Calendar.current
         let grouped = Dictionary(grouping: model.sessions) { calendar.startOfDay(for: $0.startDate) }
         return grouped.keys.sorted(by: >).map { day in
-            SessionGroup(day: day, title: title(for: day), sessions: (grouped[day] ?? []).sorted { $0.startDate > $1.startDate })
+            SessionGroup(
+                day: day,
+                title: title(for: day),
+                sessions: (grouped[day] ?? []).sorted { $0.startDate > $1.startDate }
+            )
         }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                if model.sessions.isEmpty {
-                    EmptyStateView(
-                        icon: "chart.xyaxis.line",
-                        title: "还没有记录",
-                        message: "在「实时」页连接心率带，点击“开始记录”，结束后会自动保存到这里。"
-                    )
-                    .padding(.top, 60)
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 16) {
+                    // 正在进行、尚未保存的记录：不显示这段的话会让人以为没在记录
+                    if model.isRecording { liveRecordingCard }
+
+                    if model.sessions.isEmpty {
+                        EmptyStateView(
+                            icon: "chart.xyaxis.line",
+                            title: "还没有记录",
+                            message: "在「实时」页连接心率带后会自动开始记录，结束后会保存到这里。"
+                        )
+                        .padding(.top, 40)
+                    } else {
                         ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 8) {
                                 SectionCaption(text: group.title)
@@ -48,15 +55,53 @@ struct HistoryView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("历史")
             .task { await model.bootstrap() }
         }
+    }
+
+    private var liveRecordingCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Theme.heart)
+                    .frame(width: 8, height: 8)
+                    .opacity(0.9)
+                Text("正在记录")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.heart)
+                Spacer()
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(WorkoutSession.formatted(duration: model.elapsed))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+
+            Text("已采集 \(model.samples.count) 条 · 点“结束并保存”后才会出现在下面的列表里")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textSecondary)
+
+            Button {
+                model.stopRecording()
+            } label: {
+                Text("结束并保存")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(Theme.heartGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+        .healthCard()
     }
 
     private func title(for day: Date) -> String {

@@ -214,6 +214,41 @@ final class RecorderModel: ObservableObject {
         if case .disconnected = state {
             battery = nil
         }
+        if case .connected = state {
+            startRecordingIfNeeded()
+        }
+    }
+
+    /// 连接后自动开始记录（设置里可关）；有未处理的中断草稿时不自动开新段
+    private func startRecordingIfNeeded() {
+        let enabled = UserDefaults.standard.object(forKey: "autoRecord") as? Bool ?? true
+        guard enabled, !isRecording, pendingDraft == nil else { return }
+        startRecording()
+        toast = "已自动开始记录"
+    }
+
+    /// 自动记录模式下每小时切一段，避免一次记录无限长
+    private func rotateSessionIfNeeded() {
+        guard isRecording, let start = recordingStart,
+              Date().timeIntervalSince(start) >= 3600,
+              samples.count > 60 else { return }
+
+        let finished = WorkoutSession(
+            startDate: start,
+            endDate: Date(),
+            deviceLabel: deviceLabel,
+            samples: samples
+        )
+        samples.removeAll()
+        recordingStart = Date()
+        UserDefaults.standard.set(recordingStart, forKey: Self.recordingStartKey)
+
+        Task {
+            try? await store.save(finished)
+            await store.clearDraft()
+            sessions = await store.loadSessions()
+            toast = "已自动保存 1 小时记录（\(finished.samples.count) 条）"
+        }
     }
 
     private func handle(_ measurement: HeartRateMeasurement) {
@@ -236,6 +271,8 @@ final class RecorderModel: ObservableObject {
         if !isRecording, samples.count > 300 {
             samples.removeFirst(samples.count - 300)
         }
+
+        rotateSessionIfNeeded()
     }
 
     private func startDraftTimer() {

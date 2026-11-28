@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("customMaxHR") private var customMaxHR = 190
     @AppStorage("autoConnect") private var autoConnect = true
     @AppStorage("showAllDevices") private var showAllDevices = false
+    @AppStorage("autoRecord") private var autoRecord = true
 
     @State private var showDeleteAllConfirm = false
 
@@ -28,11 +29,12 @@ struct SettingsView: View {
                     Toggle("自动连接上次的设备", isOn: $autoConnect)
                     Toggle("显示全部蓝牙设备", isOn: $showAllDevices)
                         .onChange(of: showAllDevices) { _, _ in model.restartScan() }
+                    Toggle("连接后自动记录", isOn: $autoRecord)
                     Toggle("演示模式（模拟心率）", isOn: $model.demoMode)
                 } header: {
                     Text("传感器")
                 } footer: {
-                    Text("“显示全部蓝牙设备”用于 H603 广播名不含关键字的情况。演示模式不需要真实心率带，方便先体验界面。")
+                    Text("“连接后自动记录”打开时，心率带一连接就开始采集，每小时自动保存一段；关闭则需在实时页手动点“开始记录”。演示模式不需要真实心率带。")
                 }
 
                 Section {
