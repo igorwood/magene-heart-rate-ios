@@ -11,7 +11,7 @@ SwiftUI + CoreBluetooth 自研，不依赖厂商 SDK。
 - **传感器电量**：读标准电池服务 `0x180F / 0x2A19`，连接即读、每 5 分钟刷新，绿/橙/红三档
 - **持续记录**：锁屏、切 App 继续采集（`UIBackgroundModes: bluetooth-central`），每 20 秒落盘草稿，被系统回收后可“继续记录”
 - **历史与曲线**：按天分组，Swift Charts 渐变面积图，心率区间 Z1–Z5，HRV（rMSSD）
-- **导出**：详情页右上角一个图标，导出 CSV（Excel / Numbers 直接打开）
+- **导出**：详情页导出单条、历史页一键**批量导出全部**，CSV 可直接用 Excel / Numbers 打开
 - **界面**：Apple「健康」风格，按 iPhone 16e（390 × 844 pt）设计，深色模式自适应
 
 ## 后台记录怎么工作

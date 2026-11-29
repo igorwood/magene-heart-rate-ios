@@ -28,6 +28,37 @@ enum SessionExporter {
         return lines.joined(separator: "\r\n")
     }
 
+    /// 批量导出：所有记录合成一张表，按开始时间升序，用「记录开始 + 设备」列区分不同会话。
+    static func csv(for sessions: [WorkoutSession], maxHeartRate: Int) -> String {
+        var lines: [String] = []
+        lines.append("\u{FEFF}记录开始,设备,序号,时间,心率(bpm),RR间期(ms),心率区间")
+
+        let iso = ISO8601DateFormatter()
+        iso.timeZone = TimeZone.current
+        iso.formatOptions = [.withInternetDateTime]
+
+        for session in sessions.sorted(by: { $0.startDate < $1.startDate }) {
+            let start = iso.string(from: session.startDate)
+            let device = field(session.deviceLabel)
+            for (index, sample) in session.samples.enumerated() {
+                let rr = (sample.rrIntervals ?? [])
+                    .map { String(format: "%.1f", $0) }
+                    .joined(separator: " ")
+                let zone = HeartRateZones.zone(for: sample.bpm, maxHeartRate: maxHeartRate)?.name ?? ""
+                lines.append("\(start),\(device),\(index + 1),\(iso.string(from: sample.timestamp)),\(sample.bpm),\(rr),\(zone)")
+            }
+        }
+        return lines.joined(separator: "\r\n")
+    }
+
+    static func makeCSVFile(for sessions: [WorkoutSession], maxHeartRate: Int) throws -> ExportFile {
+        let name = "心率_全部_\(fileStamp(for: Date())).csv"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let data = Data(csv(for: sessions, maxHeartRate: maxHeartRate).utf8)
+        try data.write(to: url, options: .atomic)
+        return ExportFile(url: url)
+    }
+
     /// 写入临时目录并返回文件，交给系统分享面板（可存「文件」、发微信、AirDrop）。
     static func makeCSVFile(for session: WorkoutSession, maxHeartRate: Int) throws -> ExportFile {
         let name = "心率_\(fileStamp(for: session.startDate)).csv"
@@ -35,6 +66,12 @@ enum SessionExporter {
         let data = Data(csv(for: session, maxHeartRate: maxHeartRate).utf8)
         try data.write(to: url, options: .atomic)
         return ExportFile(url: url)
+    }
+
+    /// 含逗号/引号/换行的字段加引号，避免把 CSV 撑裂
+    private static func field(_ value: String) -> String {
+        guard value.contains(",") || value.contains("\"") || value.contains("\n") else { return value }
+        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
     private static func fileStamp(for date: Date) -> String {

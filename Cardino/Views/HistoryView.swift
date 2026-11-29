@@ -5,6 +5,9 @@ struct HistoryView: View {
     @AppStorage("age") private var age = 35
     @AppStorage("customMaxHR") private var customMaxHR = 190
 
+    @State private var exportFile: ExportFile?
+    @State private var exportError: String?
+
     private var maxHeartRate: Int { HeartRateZones.maxHeartRate(age: age, custom: customMaxHR) }
 
     private var groups: [SessionGroup] {
@@ -55,6 +58,20 @@ struct HistoryView: View {
                             }
                         }
                     }
+
+                    if !model.sessions.isEmpty {
+                        Button {
+                            exportAll()
+                        } label: {
+                            Label("导出全部 \(model.sessions.count) 条记录（CSV）", systemImage: "square.and.arrow.up")
+                                .font(.system(size: 15, weight: .medium))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .foregroundStyle(Theme.heart)
+                                .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -62,6 +79,27 @@ struct HistoryView: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("历史")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        exportAll()
+                    } label: {
+                        Image(systemName: "square.and.arrow.up.on.square")
+                            .font(.system(size: 16, weight: .semibold))
+                    }
+                    .tint(Theme.heart)
+                    .disabled(model.sessions.isEmpty)
+                    .accessibilityLabel("导出全部记录")
+                }
+            }
+            .sheet(item: $exportFile) { file in
+                ShareSheet(items: [file.url])
+            }
+            .alert("导出失败", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+                Button("好", role: .cancel) { exportError = nil }
+            } message: {
+                Text(exportError ?? "")
+            }
             .task { await model.bootstrap() }
         }
     }
@@ -102,6 +140,18 @@ struct HistoryView: View {
             .buttonStyle(.plain)
         }
         .healthCard()
+    }
+
+    /// 批量导出：所有历史记录合成一张 CSV，通过系统分享面板存到「文件」/发微信/AirDrop
+    private func exportAll() {
+        guard !model.sessions.isEmpty else { return }
+        do {
+            let file = try SessionExporter.makeCSVFile(for: model.sessions, maxHeartRate: maxHeartRate)
+            exportFile = file
+            model.toast = "已导出 \(model.sessions.count) 条记录"
+        } catch {
+            exportError = error.localizedDescription
+        }
     }
 
     private func title(for day: Date) -> String {
