@@ -7,6 +7,8 @@ struct HistoryView: View {
 
     @State private var exportFile: ExportFile?
     @State private var exportError: String?
+    @State private var showExportSheet = false
+    @State private var pendingRange: DateInterval?
 
     private var maxHeartRate: Int { HeartRateZones.maxHeartRate(age: age, custom: customMaxHR) }
 
@@ -61,9 +63,9 @@ struct HistoryView: View {
 
                     if !model.sessions.isEmpty {
                         Button {
-                            exportAll()
+                            showExportSheet = true
                         } label: {
-                            Label("导出全部 \(model.sessions.count) 条记录（CSV）", systemImage: "square.and.arrow.up")
+                            Label("按日期导出记录（CSV）", systemImage: "square.and.arrow.up")
                                 .font(.system(size: 15, weight: .medium))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 13)
@@ -82,7 +84,7 @@ struct HistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        exportAll()
+                        showExportSheet = true
                     } label: {
                         Image(systemName: "square.and.arrow.up.on.square")
                             .font(.system(size: 16, weight: .semibold))
@@ -94,6 +96,20 @@ struct HistoryView: View {
             }
             .sheet(item: $exportFile) { file in
                 ShareSheet(items: [file.url])
+            }
+            .sheet(isPresented: $showExportSheet) {
+                ExportRangeView(sessions: model.sessions) { range in
+                    pendingRange = range
+                    showExportSheet = false
+                }
+            }
+            .onChange(of: showExportSheet) { _, presented in
+                // 范围选择页关闭动画结束后再弹分享面板，避免“同时弹两个 sheet”
+                guard !presented, let range = pendingRange else { return }
+                pendingRange = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    export(range: range)
+                }
             }
             .alert("导出失败", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
                 Button("好", role: .cancel) { exportError = nil }
@@ -142,13 +158,24 @@ struct HistoryView: View {
         .healthCard()
     }
 
-    /// 批量导出：所有历史记录合成一张 CSV，通过系统分享面板存到「文件」/发微信/AirDrop
-    private func exportAll() {
+    /// 批量导出：把落在区间内的采样点合成一张 CSV，交给系统分享面板
+    private func export(range: DateInterval) {
         guard !model.sessions.isEmpty else { return }
+        let isAll = range.start == .distantPast
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd"
+        let suffix = isAll ? nil : "\(formatter.string(from: range.start))-\(formatter.string(from: range.end))"
+
         do {
-            let file = try SessionExporter.makeCSVFile(for: model.sessions, maxHeartRate: maxHeartRate)
+            let file = try SessionExporter.makeCSVFile(
+                for: model.sessions,
+                from: range.start,
+                to: range.end,
+                maxHeartRate: maxHeartRate,
+                nameSuffix: suffix
+            )
             exportFile = file
-            model.toast = "已导出 \(model.sessions.count) 条记录"
+            model.toast = isAll ? "已导出全部记录" : "已导出指定日期范围"
         } catch {
             exportError = error.localizedDescription
         }

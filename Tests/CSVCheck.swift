@@ -1,12 +1,11 @@
 import Foundation
 
-/// 离线校验批量导出：把一个会话 JSON 文件路径作为参数，重复两次生成 CSV 并核对行数。
-/// 用法： .build/csvcheck path/to/session.json
+/// 离线校验导出：csvcheck <session.json> [fromISO] [toISO]
 @main
 struct CSVCheck {
     static func main() {
         guard CommandLine.arguments.count > 1 else {
-            print("用法: csvcheck <session.json>")
+            print("用法: csvcheck <session.json> [fromISO] [toISO]")
             exit(2)
         }
         let path = CommandLine.arguments[1]
@@ -21,18 +20,27 @@ struct CSVCheck {
             exit(2)
         }
 
-        let csv = SessionExporter.csv(for: [session, session], maxHeartRate: 190)
-        let rows = csv.components(separatedBy: "\r\n")
-        print("sample count:", session.samples.count)
-        for line in rows.prefix(2) { print(line) }
-        print("...")
-        print(rows.last ?? "")
+        let iso = ISO8601DateFormatter()
+        var start = Date.distantPast
+        var end = Date.distantFuture
+        if CommandLine.arguments.count > 3,
+           let s = iso.date(from: CommandLine.arguments[2]),
+           let e = iso.date(from: CommandLine.arguments[3]) {
+            start = s
+            end = e
+        }
 
-        let expected = 1 + session.samples.count * 2
-        if rows.count == expected {
-            print("PASS: \(rows.count) rows")
+        let csv = SessionExporter.csv(for: [session, session], from: start, to: end, maxHeartRate: 190)
+        let rows = csv.components(separatedBy: "\r\n")
+        let expectedSamples = session.samples.filter { $0.timestamp >= start && $0.timestamp < end }.count
+        let expectedRows = expectedSamples == 0 ? 1 : 1 + expectedSamples * 2
+
+        print("samples in range:", expectedSamples, " rows:", rows.count)
+        for line in rows.prefix(2) { print(line) }
+        if rows.count == expectedRows {
+            print("PASS")
         } else {
-            print("FAIL: got \(rows.count), expected \(expected)")
+            print("FAIL expected \(expectedRows)")
             exit(1)
         }
     }

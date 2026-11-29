@@ -29,7 +29,14 @@ enum SessionExporter {
     }
 
     /// 批量导出：所有记录合成一张表，按开始时间升序，用「记录开始 + 设备」列区分不同会话。
-    static func csv(for sessions: [WorkoutSession], maxHeartRate: Int) -> String {
+    /// - Parameters:
+    ///   - start / end: 只导出落在该时间区间内的采样点；一条记录可以只导出其中一段。
+    static func csv(
+        for sessions: [WorkoutSession],
+        from start: Date = .distantPast,
+        to end: Date = .distantFuture,
+        maxHeartRate: Int
+    ) -> String {
         var lines: [String] = []
         lines.append("\u{FEFF}记录开始,设备,序号,时间,心率(bpm),RR间期(ms),心率区间")
 
@@ -38,23 +45,32 @@ enum SessionExporter {
         iso.formatOptions = [.withInternetDateTime]
 
         for session in sessions.sorted(by: { $0.startDate < $1.startDate }) {
-            let start = iso.string(from: session.startDate)
+            let sessionStart = iso.string(from: session.startDate)
             let device = field(session.deviceLabel)
-            for (index, sample) in session.samples.enumerated() {
+            let inRange = session.samples.filter { $0.timestamp >= start && $0.timestamp < end }
+            guard !inRange.isEmpty else { continue }
+            for (index, sample) in inRange.enumerated() {
                 let rr = (sample.rrIntervals ?? [])
                     .map { String(format: "%.1f", $0) }
                     .joined(separator: " ")
                 let zone = HeartRateZones.zone(for: sample.bpm, maxHeartRate: maxHeartRate)?.name ?? ""
-                lines.append("\(start),\(device),\(index + 1),\(iso.string(from: sample.timestamp)),\(sample.bpm),\(rr),\(zone)")
+                lines.append("\(sessionStart),\(device),\(index + 1),\(iso.string(from: sample.timestamp)),\(sample.bpm),\(rr),\(zone)")
             }
         }
         return lines.joined(separator: "\r\n")
     }
 
-    static func makeCSVFile(for sessions: [WorkoutSession], maxHeartRate: Int) throws -> ExportFile {
-        let name = "心率_全部_\(fileStamp(for: Date())).csv"
+    static func makeCSVFile(
+        for sessions: [WorkoutSession],
+        from start: Date = .distantPast,
+        to end: Date = .distantFuture,
+        maxHeartRate: Int,
+        nameSuffix: String? = nil
+    ) throws -> ExportFile {
+        let suffix = nameSuffix ?? "全部_\(fileStamp(for: Date()))"
+        let name = "心率_\(suffix).csv"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        let data = Data(csv(for: sessions, maxHeartRate: maxHeartRate).utf8)
+        let data = Data(csv(for: sessions, from: start, to: end, maxHeartRate: maxHeartRate).utf8)
         try data.write(to: url, options: .atomic)
         return ExportFile(url: url)
     }
